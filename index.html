@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>今天吃什麼？餐點拉霸機</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+
+    body {
+      background-color: #FAF6F0;
+      color: #222222;
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      background: #FFFFFF;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+      border: 3px solid #E0D6C8;
+    }
+
+    /* 最上方餐別單選列 */
+    .category-group {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 600px) {
+      .category-group {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .cat-btn {
+      font-size: 26px;
+      font-weight: bold;
+      padding: 16px 8px;
+      border: 3px solid #CCCCCC;
+      border-radius: 14px;
+      background-color: #F4F4F4;
+      color: #333333;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .cat-btn.active {
+      background-color: #1E6B52;
+      color: #FFFFFF;
+      border-color: #134A38;
+      box-shadow: 0 4px 10px rgba(30, 107, 82, 0.3);
+    }
+
+    /* 拉霸顯示框 */
+    .slot-box {
+      background-color: #FFFDF7;
+      border: 6px solid #D97724;
+      border-radius: 18px;
+      padding: 28px 20px;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 24px;
+      transition: background-color 0.2s, transform 0.1s;
+    }
+
+    .slot-box.spinning {
+      background-color: #FFF3CD;
+      border-color: #E63946;
+      animation: pulseBorder 0.25s infinite alternate;
+    }
+
+    .slot-box.winner {
+      background-color: #E8F8F5;
+      border-color: #1E6B52;
+    }
+
+    @keyframes pulseBorder {
+      from { transform: scale(0.99); box-shadow: 0 0 10px rgba(230,57,70,0.3); }
+      to { transform: scale(1.01); box-shadow: 0 0 25px rgba(230,57,70,0.7); }
+    }
+
+    .slot-placeholder {
+      font-size: 28px;
+      color: #555555;
+      font-weight: bold;
+      line-height: 1.5;
+    }
+
+    .result-shop {
+      font-size: 38px;
+      font-weight: 900;
+      color: #111111;
+      margin-bottom: 10px;
+      line-height: 1.3;
+    }
+
+    .result-meal {
+      font-size: 34px;
+      font-weight: bold;
+      color: #B83B2A;
+      margin-bottom: 14px;
+      line-height: 1.3;
+    }
+
+    .result-tags {
+      font-size: 22px;
+      color: #333333;
+      background: #EFECE6;
+      padding: 10px 18px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+
+    .map-link {
+      display: inline-block;
+      font-size: 24px;
+      font-weight: bold;
+      background-color: #0B5ED7;
+      color: #FFFFFF;
+      text-decoration: none;
+      padding: 12px 24px;
+      border-radius: 12px;
+      margin-top: 6px;
+    }
+
+    .map-link:hover {
+      background-color: #094DB1;
+    }
+
+    /* 開始拉霸按鈕 */
+    .spin-btn {
+      width: 100%;
+      font-size: 34px;
+      font-weight: 900;
+      padding: 22px;
+      background-color: #D93829;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #962217;
+      letter-spacing: 3px;
+      margin-bottom: 32px;
+    }
+
+    .spin-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #962217;
+    }
+
+    .spin-btn:disabled {
+      background-color: #999999;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    /* 最新5筆紀錄區 */
+    .history-section {
+      border-top: 3px dashed #CCCCCC;
+      padding-top: 20px;
+    }
+
+    .history-title {
+      font-size: 26px;
+      font-weight: bold;
+      color: #333333;
+      margin-top: 0;
+      margin-bottom: 16px;
+    }
+
+    .history-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .history-item {
+      background-color: #F8F9FA;
+      border: 2px solid #DEE2E6;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      font-size: 22px;
+      line-height: 1.5;
+    }
+
+    .history-time {
+      font-size: 19px;
+      color: #555555;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .history-main {
+      font-weight: bold;
+      color: #111111;
+      font-size: 24px;
+    }
+
+    .badge {
+      display: inline-block;
+      background-color: #1E6B52;
+      color: #FFFFFF;
+      padding: 2px 10px;
+      border-radius: 8px;
+      font-size: 20px;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 餐別單選列（預設晚餐） -->
+  <div class="category-group" id="categoryGroup">
+    <button class="cat-btn" data-cat="早餐">早餐</button>
+    <button class="cat-btn" data-cat="午餐">午餐</button>
+    <button class="cat-btn active" data-cat="晚餐">晚餐</button>
+    <button class="cat-btn" data-cat="夜市">夜市</button>
+    <button class="cat-btn" data-cat="飲料">飲料</button>
+  </div>
+
+  <!-- 拉霸結果顯示區 -->
+  <div class="slot-box" id="slotBox">
+    <div class="slot-placeholder">⏳ 正在讀取菜單資料...</div>
+  </div>
+
+  <!-- 抽獎按鈕 -->
+  <button class="spin-btn" id="spinBtn" disabled>讀取中...</button>
+
+  <!-- 最新5筆紀錄 -->
+  <div class="history-section">
+    <h2 class="history-title">📋 最近 5 次抽中紀錄</h2>
+    <ul class="history-list" id="historyList">
+      <li class="history-item">讀取紀錄中...</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  // ★ 請將下方網址替換為您的 Google Apps Script 網頁應用程式網址 ★
+  const API_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
+
+  let allMenuItems = [];
+  let selectedCategory = '晚餐'; // 預設選擇晚餐
+  let isSpinning = false;
+
+  const slotBox = document.getElementById('slotBox');
+  const spinBtn = document.getElementById('spinBtn');
+  const historyList = document.getElementById('historyList');
+  const catButtons = document.querySelectorAll('.cat-btn');
+
+  window.addEventListener('DOMContentLoaded', loadInitialData);
+
+  async function loadInitialData() {
+    try {
+      const response = await fetch(`${API_URL}?action=getData`);
+      const result = await response.json();
+
+      if (!result.success) {
+        throw new Error(result.message || '讀取資料失敗');
+      }
+
+      allMenuItems = result.items || [];
+      renderHistory(result.history || []);
+      updateReadyState();
+    } catch (err) {
+      slotBox.innerHTML = `<div class="slot-placeholder" style="color:#B83B2A;">❌ 連線失敗：${escapeHtml(err.message)}</div>`;
+      spinBtn.textContent = '連線失敗';
+    }
+  }
+
+  function updateReadyState() {
+    const count = getFilteredItems().length;
+    slotBox.className = 'slot-box';
+    if (count === 0) {
+      slotBox.innerHTML = `<div class="slot-placeholder">⚠️【${escapeHtml(selectedCategory)}】目前沒有可抽的餐點</div>`;
+      spinBtn.disabled = true;
+      spinBtn.textContent = '無可抽餐點';
+    } else {
+      slotBox.innerHTML = `<div class="slot-placeholder">已選【${escapeHtml(selectedCategory)}】<br>共有 ${count} 個選項</div>`;
+      spinBtn.disabled = false;
+      spinBtn.textContent = '🎲 開始拉霸！';
+    }
+  }
+
+  catButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (isSpinning) return;
+      catButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedCategory = btn.getAttribute('data-cat');
+      updateReadyState();
+    });
+  });
+
+  function getFilteredItems() {
+    return allMenuItems.filter(item => item.category === selectedCategory);
+  }
+
+  spinBtn.addEventListener('click', () => {
+    if (isSpinning) return;
+
+    const pool = getFilteredItems();
+    if (pool.length === 0) return;
+
+    isSpinning = true;
+    spinBtn.disabled = true;
+    spinBtn.textContent = '🎰 抽選中...';
+    slotBox.className = 'slot-box spinning';
+
+    // 閃爍動畫：約 2 秒
+    const duration = 2000;
+    const intervalTime = 80;
+    let elapsed = 0;
+
+    const timer = setInterval(() => {
+      const randomTemp = pool[Math.floor(Math.random() * pool.length)];
+      slotBox.innerHTML = `
+        <div class="result-shop">${escapeHtml(randomTemp.shop)}</div>
+        <div class="result-meal">${escapeHtml(randomTemp.meal)}</div>
+      `;
+      elapsed += intervalTime;
+
+      if (elapsed >= duration) {
+        clearInterval(timer);
+        finalizeResult(pool);
+      }
+    }, intervalTime);
+  });
+
+  async function finalizeResult(pool) {
+    const winner = pool[Math.floor(Math.random() * pool.length)];
+
+    slotBox.className = 'slot-box winner';
+
+    const extraInfo = [];
+    if (winner.request) extraInfo.push(`要求：${escapeHtml(winner.request)}`);
+    if (winner.note) extraInfo.push(`備註：${escapeHtml(winner.note)}`);
+
+    const extraHtml = extraInfo.length > 0
+      ? `<div class="result-tags">${extraInfo.join('<br>')}</div>`
+      : '';
+
+    const mapHtml = winner.mapUrl
+      ? `<a class="map-link" href="${escapeHtml(winner.mapUrl)}" target="_blank" rel="noopener noreferrer">📍 開啟 Google 地圖</a>`
+      : '';
+
+    slotBox.innerHTML = `
+      <div class="result-shop">${escapeHtml(winner.shop)}</div>
+      <div class="result-meal">${escapeHtml(winner.meal)}</div>
+      ${extraHtml}
+      ${mapHtml}
+    `;
+
+    spinBtn.textContent = '💾 儲存紀錄中...';
+
+    try {
+      const params = new URLSearchParams({
+        action: 'saveResult',
+        category: winner.category,
+        shop: winner.shop,
+        meal: winner.meal,
+        request: winner.request || '',
+        note: winner.note || ''
+      });
+
+      const response = await fetch(`${API_URL}?${params.toString()}`);
+      const result = await response.json();
+
+      if (result.success && Array.isArray(result.history)) {
+        renderHistory(result.history);
+      } else {
+        throw new Error(result.message || '寫入紀錄失敗');
+      }
+    } catch (err) {
+      alert('紀錄儲存失敗，但仍可參考上方結果：' + err.message);
+    } finally {
+      isSpinning = false;
+      spinBtn.disabled = false;
+      spinBtn.textContent = '🎲 再抽一次！';
+    }
+  }
+
+  function renderHistory(history) {
+    if (!history || history.length === 0) {
+      historyList.innerHTML = '<li class="history-item">目前還沒有抽獎紀錄</li>';
+      return;
+    }
+
+    historyList.innerHTML = history.map(item => `
+      <li class="history-item">
+        <span class="history-time">🕒 ${escapeHtml(item.time)}</span>
+        <div class="history-main">
+          <span class="badge">${escapeHtml(item.category)}</span>
+          ${escapeHtml(item.shop)} － ${escapeHtml(item.meal)}
+        </div>
+        ${item.detail ? `<div style="color:#444444; margin-top:4px;">📝 ${escapeHtml(item.detail)}</div>` : ''}
+      </li>
+    `).join('');
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+</script>
+
+</body>
+</html>
