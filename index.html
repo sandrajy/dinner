@@ -260,33 +260,66 @@
   let allMenuItems = [];
   let selectedCategory = '晚餐'; // 預設選擇晚餐
   let isSpinning = false;
+  let hasLoadedData = false;
+  let isLoadingData = false;
 
   const slotBox = document.getElementById('slotBox');
   const spinBtn = document.getElementById('spinBtn');
   const historyList = document.getElementById('historyList');
   const catButtons = document.querySelectorAll('.cat-btn');
 
-  window.addEventListener('DOMContentLoaded', loadInitialData);
+  // 立即啟動初始載入
+  loadInitialData();
 
-  async function loadInitialData() {
+  async function loadInitialData(isRetryFromClick = false) {
+    if (isLoadingData) return;
+    isLoadingData = true;
+
+    if (!isRetryFromClick) {
+      slotBox.className = 'slot-box';
+      slotBox.innerHTML = '<div class="slot-placeholder">⏳ 正在讀取菜單資料...</div>';
+      spinBtn.disabled = true;
+      spinBtn.textContent = '讀取中...';
+    }
+
     try {
-      const response = await fetch(`${API_URL}?action=getData`);
-      const result = await response.json();
+      const url = `${API_URL}?action=getData&_t=${Date.now()}`;
+      const response = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store'
+      });
 
-      if (!result.success) {
-        throw new Error(result.message || '讀取資料失敗');
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
 
-      allMenuItems = result.items || [];
-      renderHistory(result.history || []);
+      const result = await response.json();
+
+      if (!result || result.success !== true) {
+        throw new Error((result && result.message) || '讀取資料失敗');
+      }
+
+      allMenuItems = Array.isArray(result.items) ? result.items : [];
+      hasLoadedData = true;
+      renderHistory(Array.isArray(result.history) ? result.history : []);
       updateReadyState();
     } catch (err) {
-      slotBox.innerHTML = `<div class="slot-placeholder" style="color:#B83B2A;">❌ 連線失敗：${escapeHtml(err.message)}</div>`;
+      hasLoadedData = false;
+      slotBox.className = 'slot-box';
+      slotBox.innerHTML = `<div class="slot-placeholder" style="color:#B83B2A;">❌ 連線失敗：${escapeHtml(err.message)}<br><span style="font-size:20px;color:#555;">可點上方餐別按鈕重新連線</span></div>`;
+      spinBtn.disabled = true;
       spinBtn.textContent = '連線失敗';
+    } finally {
+      isLoadingData = false;
     }
   }
 
   function updateReadyState() {
+    if (!hasLoadedData) {
+      loadInitialData(true);
+      return;
+    }
+
     const count = getFilteredItems().length;
     slotBox.className = 'slot-box';
     if (count === 0) {
@@ -306,7 +339,12 @@
       catButtons.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       selectedCategory = btn.getAttribute('data-cat');
-      updateReadyState();
+
+      if (!hasLoadedData) {
+        loadInitialData(true);
+      } else {
+        updateReadyState();
+      }
     });
   });
 
@@ -315,7 +353,7 @@
   }
 
   spinBtn.addEventListener('click', () => {
-    if (isSpinning) return;
+    if (isSpinning || !hasLoadedData) return;
 
     const pool = getFilteredItems();
     if (pool.length === 0) return;
@@ -325,7 +363,6 @@
     spinBtn.textContent = '🎰 抽選中...';
     slotBox.className = 'slot-box spinning';
 
-    // 閃爍動畫：約 2 秒
     const duration = 2000;
     const intervalTime = 80;
     let elapsed = 0;
@@ -378,10 +415,14 @@
         shop: winner.shop,
         meal: winner.meal,
         request: winner.request || '',
-        note: winner.note || ''
+        note: winner.note || '',
+        _t: String(Date.now())
       });
 
-      const response = await fetch(`${API_URL}?${params.toString()}`);
+      const response = await fetch(`${API_URL}?${params.toString()}`, {
+        method: 'GET',
+        cache: 'no-store'
+      });
       const result = await response.json();
 
       if (result.success && Array.isArray(result.history)) {
