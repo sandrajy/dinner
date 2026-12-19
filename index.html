@@ -224,6 +224,68 @@
       font-size: 20px;
       margin-right: 8px;
     }
+    
+    /* 彈跳公告視窗 */
+    .popup-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 999;
+    }
+
+    .popup-overlay.show {
+      display: flex;
+    }
+
+    .popup-box {
+      background: #FFFFFF;
+      width: 100%;
+      max-width: 560px;
+      border-radius: 20px;
+      padding: 28px 24px;
+      border: 5px solid #D97724;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      text-align: center;
+    }
+
+    .popup-title {
+      font-size: 32px;
+      font-weight: 900;
+      color: #B83B2A;
+      margin: 0 0 18px 0;
+    }
+
+    .popup-content {
+      font-size: 26px;
+      font-weight: bold;
+      color: #222222;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      text-align: left;
+      background: #FFFDF7;
+      border: 2px solid #E6D9C6;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 24px;
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    .popup-close-btn {
+      width: 100%;
+      font-size: 28px;
+      font-weight: 900;
+      padding: 16px;
+      background-color: #1E6B52;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -271,6 +333,14 @@
   const historyList = document.getElementById('historyList');
   const catButtons = document.querySelectorAll('.cat-btn');
 
+  let hasShownAnnouncement = false;
+  const announcePopup = document.getElementById('announcePopup');
+  const announcePopupText = document.getElementById('announcePopupText');
+
+  document.getElementById('closePopupBtn').addEventListener('click', () => {
+    announcePopup.classList.remove('show');
+  });
+
   loadInitialData();
 
   async function loadInitialData(isRetryFromClick = false) {
@@ -311,6 +381,14 @@
 
       renderHistory(historyArr);
       updateReadyState();
+
+      // 若後台有啟用公告且有內容，則顯示彈跳視窗（每次開啟網頁只顯示一次）
+      if (!hasShownAnnouncement && result.announcement && result.announcement.enabled && result.announcement.content) {
+        announcePopupText.textContent = result.announcement.content;
+        announcePopup.classList.add('show');
+        hasShownAnnouncement = true;
+      }
+
     } catch (err) {
       hasLoadedData = false;
       slotBox.className = 'slot-box';
@@ -529,6 +607,14 @@
       .replace(/"/g, "&quot;");
   }
 </script>
-
+  
+<!-- 彈跳公告視窗 -->
+<div class="popup-overlay" id="announcePopup">
+  <div class="popup-box">
+    <h2 class="popup-title">📢 公告通知</h2>
+    <div class="popup-content" id="announcePopupText"></div>
+    <button class="popup-close-btn" id="closePopupBtn">我知道了</button>
+  </div>
+</div>
 </body>
 </html>
