@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>吃什麼？拉霸機</title>
+  <title>今天吃什麼？餐點拉霸機</title>
   <style>
     * {
       box-sizing: border-box;
@@ -203,7 +203,7 @@
     }
 
     .history-time {
-      font-size: 20px;
+      font-size: 19px;
       color: #555555;
       display: block;
       margin-bottom: 4px;
@@ -224,7 +224,7 @@
       font-size: 20px;
       margin-right: 8px;
     }
-    
+
     /* 彈跳公告視窗 */
     .popup-overlay {
       display: none;
@@ -317,34 +317,53 @@
   </div>
 </div>
 
+<!-- 彈跳公告視窗 -->
+<div class="popup-overlay" id="announcePopup">
+  <div class="popup-box">
+    <h2 class="popup-title">📢 公告通知</h2>
+    <div class="popup-content" id="announcePopupText"></div>
+    <button class="popup-close-btn" id="closePopupBtn">我知道了</button>
+  </div>
+</div>
+
 <script>
   // ★ 請將下方網址替換為您的 Google Apps Script 網頁應用程式網址 ★
   const API_URL = 'https://script.google.com/macros/s/AKfycby2w9SFGQWM2tCUhI0g1DSz4KReoYBTrNljPk9JAuGlCLFMNUHoBai7UT_fsZ48q12h1g/exec';
 
   let allMenuItems = [];
-  let selectedCategory = '晚餐'; // 預設選擇晚餐
+  let selectedCategory = '晚餐';
   let isSpinning = false;
   let hasLoadedData = false;
   let isLoadingData = false;
+  let hasShownAnnouncement = false;
   let recentKeys = [];
 
   const slotBox = document.getElementById('slotBox');
   const spinBtn = document.getElementById('spinBtn');
   const historyList = document.getElementById('historyList');
   const catButtons = document.querySelectorAll('.cat-btn');
-
-  let hasShownAnnouncement = false;
   const announcePopup = document.getElementById('announcePopup');
   const announcePopupText = document.getElementById('announcePopupText');
+  const closePopupBtn = document.getElementById('closePopupBtn');
 
-  document.getElementById('closePopupBtn').addEventListener('click', () => {
-    announcePopup.classList.remove('show');
-  });
+  if (closePopupBtn) {
+    closePopupBtn.addEventListener('click', () => {
+      announcePopup.classList.remove('show');
+    });
+  }
 
+  // 所有變數與元素都宣告完成後，再執行初始載入
   loadInitialData();
 
   async function loadInitialData(isRetryFromClick = false) {
     if (isLoadingData) return;
+
+    if (!API_URL || API_URL.includes('你的部署ID')) {
+      slotBox.innerHTML = '<div class="slot-placeholder" style="color:#B83B2A;">⚠️ 尚未設定 API_URL<br>請在程式碼中貼上 GAS 網址</div>';
+      spinBtn.textContent = '尚未設定網址';
+      return;
+    }
+
     isLoadingData = true;
 
     if (!isRetryFromClick) {
@@ -356,17 +375,10 @@
 
     try {
       const url = `${API_URL}?action=getData&_t=${Date.now()}`;
-      const response = await fetch(url, {
-        method: 'GET',
-        cache: 'no-store'
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const result = await response.json();
-
       if (!result || result.success !== true) {
         throw new Error((result && result.message) || '讀取資料失敗');
       }
@@ -375,20 +387,17 @@
       hasLoadedData = true;
 
       const historyArr = Array.isArray(result.history) ? result.history : [];
-      recentKeys = historyArr
-        .slice(0, 4)
-        .map(h => makeItemKey(h.shop, h.meal));
+      recentKeys = historyArr.slice(0, 4).map(h => makeItemKey(h.shop, h.meal));
 
       renderHistory(historyArr);
       updateReadyState();
 
-      // 若後台有啟用公告且有內容，則顯示彈跳視窗（每次開啟網頁只顯示一次）
+      // 顯示公告彈窗（後台有勾選啟用且有內容時）
       if (!hasShownAnnouncement && result.announcement && result.announcement.enabled && result.announcement.content) {
         announcePopupText.textContent = result.announcement.content;
         announcePopup.classList.add('show');
         hasShownAnnouncement = true;
       }
-
     } catch (err) {
       hasLoadedData = false;
       slotBox.className = 'slot-box';
@@ -404,16 +413,28 @@
     return `${String(shop || '').trim()}|${String(meal || '').trim()}`;
   }
 
+  function getFilteredItems() {
+    return allMenuItems.filter(item => {
+      if (item.category !== selectedCategory) return false;
+      if (item.weeklyLimit > 0 && item.drawnThisWeek >= item.weeklyLimit) return false;
+      return true;
+    });
+  }
+
   function pickWeightedItem(pool) {
     if (pool.length === 1) return pool[0];
 
     const weights = pool.map(item => {
+      const baseWeight = Number(item.weight) > 0 ? Number(item.weight) : 1.0;
       const key = makeItemKey(item.shop, item.meal);
       const idx = recentKeys.indexOf(key);
-      if (idx === -1) return 1.0;
-      if (idx === 0) return 0.1;
-      if (idx === 1) return 0.25;
-      return 0.5;
+
+      let repeatFactor = 1.0;
+      if (idx === 0) repeatFactor = 0.1;
+      else if (idx === 1) repeatFactor = 0.25;
+      else if (idx >= 2) repeatFactor = 0.5;
+
+      return baseWeight * repeatFactor;
     });
 
     const totalWeight = weights.reduce((sum, w) => sum + w, 0);
@@ -435,13 +456,13 @@
     const count = getFilteredItems().length;
     slotBox.className = 'slot-box';
     if (count === 0) {
-      slotBox.innerHTML = `<div class="slot-placeholder">⚠️【${escapeHtml(selectedCategory)}】目前沒有可抽的餐點</div>`;
+      slotBox.innerHTML = `<div class="slot-placeholder">⚠️【${escapeHtml(selectedCategory)}】目前沒有可抽的餐點<br><span style="font-size:20px;color:#666;">（可能已達本週上限或尚未設定）</span></div>`;
       spinBtn.disabled = true;
       spinBtn.textContent = '無可抽餐點';
     } else {
-      slotBox.innerHTML = `<div class="slot-placeholder">已選【${escapeHtml(selectedCategory)}】</div>`;
+      slotBox.innerHTML = `<div class="slot-placeholder">已選【${escapeHtml(selectedCategory)}】<br>共有 ${count} 個選項</div>`;
       spinBtn.disabled = false;
-      spinBtn.textContent = '🎲 開始！';
+      spinBtn.textContent = '🎲 開始拉霸！';
     }
   }
 
@@ -452,17 +473,10 @@
       btn.classList.add('active');
       selectedCategory = btn.getAttribute('data-cat');
 
-      if (!hasLoadedData) {
-        loadInitialData(true);
-      } else {
-        updateReadyState();
-      }
+      if (!hasLoadedData) loadInitialData(true);
+      else updateReadyState();
     });
   });
-
-  function getFilteredItems() {
-    return allMenuItems.filter(item => item.category === selectedCategory);
-  }
 
   spinBtn.addEventListener('click', () => {
     if (isSpinning || !hasLoadedData) return;
@@ -496,15 +510,14 @@
 
   async function finalizeResult(pool) {
     const winner = pickWeightedItem(pool);
-
     const winnerKey = makeItemKey(winner.shop, winner.meal);
     recentKeys = [winnerKey, ...recentKeys.filter(k => k !== winnerKey)].slice(0, 4);
 
     slotBox.className = 'slot-box winner';
 
     const extraInfo = [];
-    if (winner.request) extraInfo.push(`${escapeHtml(winner.request)}`);
-    if (winner.note) extraInfo.push(`${escapeHtml(winner.note)}`);
+    if (winner.request) extraInfo.push(`要求：${escapeHtml(winner.request)}`);
+    if (winner.note) extraInfo.push(`備註：${escapeHtml(winner.note)}`);
 
     const extraHtml = extraInfo.length > 0
       ? `<div class="result-tags">${extraInfo.join('<br>')}</div>`
@@ -534,14 +547,17 @@
         _t: String(Date.now())
       });
 
-      const response = await fetch(`${API_URL}?${params.toString()}`, {
-        method: 'GET',
-        cache: 'no-store'
-      });
+      const response = await fetch(`${API_URL}?${params.toString()}`);
       const result = await response.json();
 
-      if (result.success && Array.isArray(result.history)) {
-        renderHistory(result.history);
+      if (result.success) {
+        if (Array.isArray(result.history)) renderHistory(result.history);
+        if (result.weeklyCounts) {
+          allMenuItems.forEach(item => {
+            const k = makeItemKey(item.shop, item.meal);
+            item.drawnThisWeek = result.weeklyCounts[k] || 0;
+          });
+        }
       } else {
         throw new Error(result.message || '寫入紀錄失敗');
       }
@@ -549,35 +565,15 @@
       alert('紀錄儲存失敗，但仍可參考上方結果：' + err.message);
     } finally {
       isSpinning = false;
-      spinBtn.disabled = false;
-      spinBtn.textContent = '🎲 再抽一次！';
-    }
-  }
-
-  function formatSimpleTime(rawTime) {
-    if (!rawTime) return '';
-    let str = String(rawTime).trim();
-
-    if (/GMT|UTC|\(|T\d{2}:\d{2}/i.test(str)) {
-      const d = new Date(str);
-      if (!isNaN(d.getTime())) {
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        const hh = String(d.getHours()).padStart(2, '0');
-        const min = String(d.getMinutes()).padStart(2, '0');
-        return `${yyyy}/${mm}/${dd} ${hh}:${min}`;
+      const remaining = getFilteredItems().length;
+      if (remaining === 0) {
+        spinBtn.disabled = true;
+        spinBtn.textContent = '本餐別已全達本週上限';
+      } else {
+        spinBtn.disabled = false;
+        spinBtn.textContent = '🎲 再抽一次！';
       }
     }
-
-    str = str
-      .replace(/\(.*?\)/g, '')
-      .replace(/\b(GMT|UTC|CST|TST|Asia\/Taipei|[+-]\d{2}:?\d{2})\b/gi, '')
-      .trim();
-
-    str = str.replace(/^(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}\s+\d{1,2}:\d{2}):\d{2}$/, '$1');
-
-    return str;
   }
 
   function renderHistory(history) {
@@ -588,7 +584,7 @@
 
     historyList.innerHTML = history.map(item => `
       <li class="history-item">
-        <span class="history-time">🕒 ${escapeHtml(formatSimpleTime(item.time))}</span>
+        <span class="history-time">🕒 ${escapeHtml(item.time)}</span>
         <div class="history-main">
           <span class="badge">${escapeHtml(item.category)}</span>
           ${escapeHtml(item.shop)} － ${escapeHtml(item.meal)}
@@ -607,14 +603,6 @@
       .replace(/"/g, "&quot;");
   }
 </script>
-  
-<!-- 彈跳公告視窗 -->
-<div class="popup-overlay" id="announcePopup">
-  <div class="popup-box">
-    <h2 class="popup-title">📢 公告通知</h2>
-    <div class="popup-content" id="announcePopupText"></div>
-    <button class="popup-close-btn" id="closePopupBtn">我知道了</button>
-  </div>
-</div>
+
 </body>
 </html>
